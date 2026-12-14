@@ -303,6 +303,34 @@ impl DeviceManager {
         }
     }
 
+    /// Trigger a (possibly spurious) interrupt to the guest for all activated
+    /// VirtIO devices.
+    pub fn trigger_virtio_interrupts(&self) {
+        info!("Triggering interrupts for VirtIO devices");
+        // Go through MMIO VirtIO devices
+        let _: Result<(), MmioError> =
+            self.mmio_devices
+                .for_each_virtio_mmio_device(|_, _, device| {
+                    let mmio_transport_locked = device.inner.lock().expect("Poisoned lock");
+                    mmio_transport_locked
+                        .device()
+                        .lock()
+                        .expect("Poisoned lock")
+                        .trigger_guest_interrupt();
+                    Ok(())
+                });
+        // Go through PCI VirtIO devices
+        for virtio_pci_device in self.pci_devices.virtio_devices.values() {
+            virtio_pci_device
+                .lock()
+                .expect("Poisoned lock")
+                .virtio_device()
+                .lock()
+                .expect("Poisoned lock")
+                .trigger_guest_interrupt();
+        }
+    }
+
     fn do_mark_virtio_queue_memory_dirty(
         device: Arc<Mutex<dyn VirtioDevice>>,
         mem: &GuestMemoryMmap,
